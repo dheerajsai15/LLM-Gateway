@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/dheerajsai15/LLM-Gateway/internal/openai"
+	"github.com/dheerajsai15/LLM-Gateway/internal/provider"
 )
 
 // update writes the current output into the golden files. Review the files
@@ -41,7 +42,7 @@ func TestTranslateStreamGolden(t *testing.T) {
 			}
 
 			var out bytes.Buffer
-			if err := translateStream(bytes.NewReader(in), &out, testCreated, true); err != nil {
+			if err := translateStream(bytes.NewReader(in), &out, testCreated, true, func(provider.Usage) {}); err != nil {
 				t.Fatalf("translateStream: %v", err)
 			}
 
@@ -156,7 +157,7 @@ func TestTranslateStream(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var out bytes.Buffer
-			err := translateStream(strings.NewReader(tt.input), &out, testCreated, tt.includeUsage)
+			err := translateStream(strings.NewReader(tt.input), &out, testCreated, tt.includeUsage, func(provider.Usage) {})
 
 			if got := out.String(); got != tt.want {
 				t.Errorf("output:\ngot:\n%s\nwant:\n%s", got, tt.want)

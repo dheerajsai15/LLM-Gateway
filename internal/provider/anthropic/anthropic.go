@@ -130,7 +130,7 @@ func (p *Provider) ChatCompletion(ctx context.Context, req provider.Request) (*p
 	go func() {
 		defer stop()
 		defer upstream.Close()
-		err := translateStream(upstream, pw, created, includeUsage)
+		err := translateStream(upstream, pw, created, includeUsage, req.ReportUsage)
 		// A nil error gives the reader io.EOF. Any other error is returned by
 		// the reader's next Read, so a failed stream does not look complete.
 		pw.CloseWithError(err)

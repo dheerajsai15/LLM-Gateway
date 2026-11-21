@@ -7,6 +7,7 @@ import (
 	"io"
 
 	"github.com/dheerajsai15/LLM-Gateway/internal/openai"
+	"github.com/dheerajsai15/LLM-Gateway/internal/provider"
 	"github.com/dheerajsai15/LLM-Gateway/internal/sse"
 )
 
@@ -45,8 +46,9 @@ type usage struct {
 
 // translateStream reads an Anthropic event stream from r and writes it to w
 // as an OpenAI chunk stream. created is the Unix time for every chunk. When
-// includeUsage is true, a usage chunk comes before [DONE].
-func translateStream(r io.Reader, w io.Writer, created int64, includeUsage bool) error {
+// includeUsage is true, a usage chunk comes before [DONE]. report gets the
+// final counts at message_stop, whether or not includeUsage is true.
+func translateStream(r io.Reader, w io.Writer, created int64, includeUsage bool, report func(provider.Usage)) error {
 	events := sse.NewReader(r)
 	var id, model string
 	var counts usage
@@ -104,11 +106,16 @@ func translateStream(r io.Reader, w io.Writer, created int64, includeUsage bool)
 			chunk.Choices[0].FinishReason = new(mapStopReason(ev.Delta.StopReason))
 			err = writeChunk(w, chunk)
 		case "message_stop":
+			// Report before the writes. If the client is gone, a write fails,
+			// but the tokens were still produced. The handler also stops at
+			// EOF, so the counts must arrive before the last bytes.
+			u := openaiUsage(counts)
+			report(provider.Usage{PromptTokens: u.PromptTokens, CompletionTokens: u.CompletionTokens})
 			if includeUsage {
 				// The usage chunk has no choices. It must be [], not null.
 				chunk := newChunk(openai.Delta{})
 				chunk.Choices = []openai.ChunkChoice{}
-				chunk.Usage = openaiUsage(counts)
+				chunk.Usage = u
 				if err := writeChunk(w, chunk); err != nil {
 					return err
 				}
