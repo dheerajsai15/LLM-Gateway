@@ -9,8 +9,13 @@ type Message struct {
 // original body unchanged, so other fields (messages, tools, ...) can have
 // any shape that the upstream accepts.
 type Request struct {
-	Model  string `json:"model"`
-	Stream bool   `json:"stream"`
+	Model         string         `json:"model"`
+	Stream        bool           `json:"stream"`
+	StreamOptions *StreamOptions `json:"stream_options,omitempty"`
+}
+
+type StreamOptions struct {
+	IncludeUsage bool `json:"include_usage"`
 }
 
 type Choice struct {

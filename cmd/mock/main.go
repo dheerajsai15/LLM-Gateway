@@ -84,6 +84,7 @@ func (cfg *mockConfig) chatCompletionHandler(w http.ResponseWriter, req *http.Re
 	if chatReq.Stream {
 		cfg.streamResponse(req.Context(), w, chatReq)
 	} else {
+		tokens := cfg.responseTokens()
 		res := openai.Response{
 			ID:      "chatcmpl-mock-1",
 			Object:  "chat.completion",
@@ -94,11 +95,12 @@ func (cfg *mockConfig) chatCompletionHandler(w http.ResponseWriter, req *http.Re
 					Index: 0,
 					Message: openai.Message{
 						Role:    "assistant",
-						Content: strings.Join(cfg.responseTokens(), ""),
+						Content: strings.Join(tokens, ""),
 					},
 					FinishReason: "stop",
 				},
 			},
+			Usage: mockUsage(len(tokens)),
 		}
 
 		w.Header().Set("Content-Type", "application/json")
@@ -133,7 +135,8 @@ func (cfg *mockConfig) streamResponse(ctx context.Context, w http.ResponseWriter
 		return
 	}
 
-	for i, token := range cfg.responseTokens() {
+	tokens := cfg.responseTokens()
+	for i, token := range tokens {
 		delay := cfg.tokenDelay
 
 		chunk.Choices[0].Delta = openai.Delta{Content: token}
@@ -156,6 +159,15 @@ func (cfg *mockConfig) streamResponse(ctx context.Context, w http.ResponseWriter
 	chunk.Choices[0].FinishReason = &stop
 	if err := writeChunk(w, rc, chunk); err != nil {
 		return
+	}
+
+	if chatReq.StreamOptions != nil && chatReq.StreamOptions.IncludeUsage {
+		usageChunk := chunk
+		usageChunk.Choices = []openai.ChunkChoice{}
+		usageChunk.Usage = mockUsage(len(tokens))
+		if err := writeChunk(w, rc, usageChunk); err != nil {
+			return
+		}
 	}
 
 	if err := writeEvent(w, rc, []byte("[DONE]")); err != nil {
@@ -191,6 +203,17 @@ func writeError(w http.ResponseWriter, status int) {
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(res); err != nil {
 		log.Println("encode error:", err)
+	}
+}
+
+// mockPromptTokens matches the input_tokens that the Anthropic path sends.
+const mockPromptTokens = 10
+
+func mockUsage(completion int) *openai.Usage {
+	return &openai.Usage{
+		PromptTokens:     mockPromptTokens,
+		CompletionTokens: completion,
+		TotalTokens:      mockPromptTokens + completion,
 	}
 }
 
