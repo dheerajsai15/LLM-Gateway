@@ -16,6 +16,25 @@ type Request struct {
 	// upstream. The handler uses it to reset its idle timer, so every adapter
 	// must call it, for example with WithReadActivity. It can be nil.
 	OnUpstreamRead func()
+	// OnUsage is called at most once, when the adapter knows the token
+	// counts. It is not called when the counts are not known, for example
+	// after a cut-off stream. It can run in a goroutine of the adapter, and
+	// it can be nil.
+	OnUsage func(Usage)
+}
+
+// Usage holds the token counts of one completion. PromptTokens includes
+// cached tokens, as in the OpenAI format.
+type Usage struct {
+	PromptTokens     int
+	CompletionTokens int
+}
+
+// ReportUsage calls r.OnUsage with u, if OnUsage is set.
+func (r Request) ReportUsage(u Usage) {
+	if r.OnUsage != nil {
+		r.OnUsage(u)
+	}
 }
 
 // Response is always in OpenAI format, whatever the upstream sent.

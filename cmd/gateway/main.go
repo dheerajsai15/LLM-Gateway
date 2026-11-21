@@ -12,6 +12,7 @@ import (
 	_ "net/http/pprof"
 	"os"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -89,6 +90,10 @@ func (g *gateway) chatCompletionHandler(w http.ResponseWriter, req *http.Request
 	sr := &statusRecorder{ResponseWriter: w}
 	w = sr
 
+	// An adapter can report the counts from its own goroutine, and that
+	// goroutine can still run after a client cancel, so the holder is atomic.
+	var counts atomic.Pointer[provider.Usage]
+
 	// A closure, because the arguments of a deferred call are evaluated at
 	// the defer line. It is registered first, so it runs last, after the
 	// upstream body is closed.
@@ -101,6 +106,10 @@ func (g *gateway) chatCompletionHandler(w http.ResponseWriter, req *http.Request
 		if record.Outcome == "" {
 			slog.Error("usage record without an outcome", "status", record.StatusCode)
 			record.Outcome = usage.OutcomeUpstreamError
+		}
+		if u := counts.Load(); u != nil {
+			record.PromptTokens = &u.PromptTokens
+			record.CompletionTokens = &u.CompletionTokens
 		}
 		g.usageLog.Send(record)
 	}()
@@ -135,6 +144,7 @@ func (g *gateway) chatCompletionHandler(w http.ResponseWriter, req *http.Request
 		Stream:         reqObj.Stream,
 		RawBody:        reqBody,
 		OnUpstreamRead: func() { idle.Reset(g.idleTimeout) },
+		OnUsage:        func(u provider.Usage) { counts.Store(&u) },
 	})
 	if err != nil {
 		if errors.Is(context.Cause(ctx), errIdleTimeout) {
