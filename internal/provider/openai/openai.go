@@ -3,9 +3,12 @@ package openai
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 
+	api "github.com/dheerajsai15/LLM-Gateway/internal/openai"
 	"github.com/dheerajsai15/LLM-Gateway/internal/provider"
 )
 
@@ -38,7 +41,8 @@ func (p *Provider) newRequest(ctx context.Context, body []byte) (*http.Request, 
 
 // ChatCompletion sends req to the OpenAI API and returns the upstream response
 // unchanged: same status, headers and body. The body calls req.OnUpstreamRead
-// on each read with bytes. The caller must close the body.
+// on each read with bytes. The caller must close the body. A 200 response
+// that is not streamed is read before the return, to report its usage.
 func (p *Provider) ChatCompletion(ctx context.Context, req provider.Request) (*provider.Response, error) {
 	upReq, err := p.newRequest(ctx, req.RawBody)
 	if err != nil {
@@ -50,9 +54,40 @@ func (p *Provider) ChatCompletion(ctx context.Context, req provider.Request) (*p
 		return nil, fmt.Errorf("upstream request: %w", err)
 	}
 
+	if !req.Stream && res.StatusCode == http.StatusOK {
+		return readMessage(res, req.OnUpstreamRead, req.ReportUsage)
+	}
+
 	return &provider.Response{
 		StatusCode: res.StatusCode,
 		Header:     res.Header,
 		Body:       provider.WithReadActivity(res.Body, req.OnUpstreamRead),
+	}, nil
+}
+
+// readMessage reads a whole chat completion from res, reports its usage, and
+// returns the same bytes in a new body. If the body has no usage or is not
+// valid JSON, nothing is reported, and the client still gets the bytes.
+func readMessage(res *http.Response, onRead func(), report func(provider.Usage)) (*provider.Response, error) {
+	defer res.Body.Close()
+	body, err := io.ReadAll(provider.WithReadActivity(res.Body, onRead))
+	if err != nil {
+		return nil, fmt.Errorf("read openai message: %w", err)
+	}
+
+	var completion struct {
+		Usage *api.Usage `json:"usage"`
+	}
+	if err := json.Unmarshal(body, &completion); err == nil && completion.Usage != nil {
+		report(provider.Usage{
+			PromptTokens:     completion.Usage.PromptTokens,
+			CompletionTokens: completion.Usage.CompletionTokens,
+		})
+	}
+
+	return &provider.Response{
+		StatusCode: res.StatusCode,
+		Header:     res.Header,
+		Body:       io.NopCloser(bytes.NewReader(body)),
 	}, nil
 }
