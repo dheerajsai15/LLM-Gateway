@@ -111,7 +111,7 @@ func (p *Provider) ChatCompletion(ctx context.Context, req provider.Request) (*p
 		// request ends here. A defer is safe on this path, because nothing
 		// reads from the upstream later.
 		defer upCancel()
-		return p.translateMessage(res, req.OnUpstreamRead)
+		return p.translateMessage(res, req.OnUpstreamRead, req.ReportUsage)
 	}
 
 	// The goroutine translates the Anthropic events and writes the OpenAI
@@ -147,8 +147,9 @@ func (p *Provider) ChatCompletion(ctx context.Context, req provider.Request) (*p
 
 // translateMessage reads a whole Anthropic message from res and returns it as
 // an OpenAI chat completion. The returned body is in memory, so it does not
-// hold the upstream connection.
-func (p *Provider) translateMessage(res *http.Response, onRead func()) (*provider.Response, error) {
+// hold the upstream connection. report gets the counts as soon as the message
+// is parsed.
+func (p *Provider) translateMessage(res *http.Response, onRead func(), report func(provider.Usage)) (*provider.Response, error) {
 	defer res.Body.Close()
 	msg, err := io.ReadAll(provider.WithReadActivity(res.Body, onRead))
 	if err != nil {
@@ -159,6 +160,11 @@ func (p *Provider) translateMessage(res *http.Response, onRead func()) (*provide
 	if err != nil {
 		return nil, err
 	}
+	// Report before the marshal. If it fails, the tokens were still produced.
+	report(provider.Usage{
+		PromptTokens:     completion.Usage.PromptTokens,
+		CompletionTokens: completion.Usage.CompletionTokens,
+	})
 
 	body, err := json.Marshal(completion)
 	if err != nil {
