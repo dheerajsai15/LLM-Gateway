@@ -24,6 +24,7 @@ CREATE TABLE usage_logs (
 );
 
 CREATE INDEX usage_logs_api_key_id_started_at_idx ON usage_logs (api_key_id, started_at);
+CREATE INDEX usage_logs_started_at_idx ON usage_logs (started_at);
 
 -- +goose Down
 DROP TABLE usage_logs;
