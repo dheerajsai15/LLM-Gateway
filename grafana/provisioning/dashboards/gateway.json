@@ -194,15 +194,15 @@
                 },
                 "overrides": [
                   {
-                    "matcher": { "id": "byRegexp", "options": "^openai" },
+                    "matcher": { "id": "byRegexp", "options": "openai .*" },
                     "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "blue" } }]
                   },
                   {
-                    "matcher": { "id": "byRegexp", "options": "^anthropic" },
+                    "matcher": { "id": "byRegexp", "options": "anthropic .*" },
                     "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } }]
                   },
                   {
-                    "matcher": { "id": "byRegexp", "options": "p95$" },
+                    "matcher": { "id": "byRegexp", "options": ".* p95" },
                     "properties": [{ "id": "custom.lineStyle", "value": { "fill": "dash", "dash": [10, 10] } }]
                   }
                 ]
