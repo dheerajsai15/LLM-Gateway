@@ -1,0 +1,424 @@
+{
+  "apiVersion": "dashboard.grafana.app/v2",
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "llm-gateway"
+  },
+  "spec": {
+    "title": "LLM Gateway",
+    "description": "Traffic, latency and token use of the gateway, from usage_logs.",
+    "tags": [],
+    "cursorSync": "Off",
+    "preload": false,
+    "editable": true,
+    "links": [],
+    "annotations": [],
+    "variables": [],
+    "timeSettings": {
+      "from": "now-1h",
+      "to": "now",
+      "timezone": "browser",
+      "autoRefresh": "30s",
+      "autoRefreshIntervals": ["30s", "1m", "5m", "15m", "30m", "1h"],
+      "hideTimepicker": false,
+      "fiscalYearStartMonth": 0
+    },
+    "elements": {
+      "requests-per-minute": {
+        "kind": "Panel",
+        "spec": {
+          "id": 1,
+          "title": "Requests per minute by outcome",
+          "description": "Requests that started in each bucket, as a rate per minute. A rise of upstream_error is the first sign of a provider problem.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "grafana-postgresql-datasource",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "gateway-postgres"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "format": "time_series",
+                        "rawQuery": true,
+                        "rawSql": "SELECT\n  $__timeGroupAlias(started_at, $__interval, 0),\n  outcome AS metric,\n  count(*) * 60000.0 / $__interval_ms AS value\nFROM usage_logs\nWHERE $__timeFilter(started_at)\nGROUP BY 1, 2\nORDER BY 1"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {
+                "interval": "1m"
+              }
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.3.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "reqpm",
+                  "min": 0
+                },
+                "overrides": [
+                  {
+                    "matcher": { "id": "byName", "options": "ok" },
+                    "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } }]
+                  },
+                  {
+                    "matcher": { "id": "byName", "options": "upstream_error" },
+                    "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }]
+                  },
+                  {
+                    "matcher": { "id": "byName", "options": "client_canceled" },
+                    "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "gray" } }]
+                  },
+                  {
+                    "matcher": { "id": "byName", "options": "idle_timeout" },
+                    "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } }]
+                  },
+                  {
+                    "matcher": { "id": "byName", "options": "bad_request" },
+                    "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "yellow" } }]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "latency": {
+        "kind": "Panel",
+        "spec": {
+          "id": 2,
+          "title": "Latency p50 / p95 by provider",
+          "description": "Duration of ok requests, from the start of the handler to the last byte. For a stream, this includes the whole answer, so it is not the time to the first token.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "grafana-postgresql-datasource",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "gateway-postgres"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "format": "time_series",
+                        "rawQuery": true,
+                        "rawSql": "SELECT\n  $__timeGroupAlias(started_at, $__interval, NULL),\n  provider || ' p50' AS metric,\n  percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) AS value\nFROM usage_logs\nWHERE $__timeFilter(started_at) AND outcome = 'ok'\nGROUP BY 1, 2\nORDER BY 1"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "B",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "grafana-postgresql-datasource",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "gateway-postgres"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "format": "time_series",
+                        "rawQuery": true,
+                        "rawSql": "SELECT\n  $__timeGroupAlias(started_at, $__interval, NULL),\n  provider || ' p95' AS metric,\n  percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) AS value\nFROM usage_logs\nWHERE $__timeFilter(started_at) AND outcome = 'ok'\nGROUP BY 1, 2\nORDER BY 1"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {
+                "interval": "5m"
+              }
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.3.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "ms",
+                  "min": 0
+                },
+                "overrides": [
+                  {
+                    "matcher": { "id": "byRegexp", "options": "^openai" },
+                    "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "blue" } }]
+                  },
+                  {
+                    "matcher": { "id": "byRegexp", "options": "^anthropic" },
+                    "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } }]
+                  },
+                  {
+                    "matcher": { "id": "byRegexp", "options": "p95$" },
+                    "properties": [{ "id": "custom.lineStyle", "value": { "fill": "dash", "dash": [10, 10] } }]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "tokens-per-minute": {
+        "kind": "Panel",
+        "spec": {
+          "id": 3,
+          "title": "Tokens per minute by model",
+          "description": "Prompt plus completion tokens, stacked, so the top line is the total. A stream that the client cancels has no counts, so the real use can be a little higher.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "grafana-postgresql-datasource",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "gateway-postgres"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "format": "time_series",
+                        "rawQuery": true,
+                        "rawSql": "SELECT\n  $__timeGroupAlias(started_at, $__interval, 0),\n  model AS metric,\n  sum(prompt_tokens + completion_tokens) * 60000.0 / $__interval_ms AS value\nFROM usage_logs\nWHERE $__timeFilter(started_at)\nGROUP BY 1, 2\nORDER BY 1"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {
+                "interval": "1m"
+              }
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.3.1",
+            "spec": {
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "min": 0,
+                  "custom": {
+                    "axisLabel": "tokens / min",
+                    "fillOpacity": 30,
+                    "stacking": { "mode": "normal", "group": "A" }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "usage-per-key": {
+        "kind": "Panel",
+        "spec": {
+          "id": 4,
+          "title": "Usage per key",
+          "description": "One row per gateway key with requests in the time range. Errors are upstream_error and idle_timeout only. Cancels and bad requests are not errors of the system.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "refId": "A",
+                    "hidden": false,
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "grafana-postgresql-datasource",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "gateway-postgres"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "format": "table",
+                        "rawQuery": true,
+                        "rawSql": "SELECT\n  k.name AS key,\n  count(*) AS requests,\n  count(*) FILTER (WHERE u.outcome IN ('upstream_error', 'idle_timeout')) AS errors,\n  sum(u.prompt_tokens) AS prompt_tokens,\n  sum(u.completion_tokens) AS completion_tokens,\n  max(u.started_at) AS last_request\nFROM usage_logs u\nJOIN api_keys k ON k.id = u.api_key_id\nWHERE $__timeFilter(u.started_at)\nGROUP BY k.id, k.name\nORDER BY requests DESC"
+                      }
+                    }
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "table",
+            "version": "13.3.1",
+            "spec": {
+              "options": {
+                "showHeader": true,
+                "cellHeight": "sm"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "locale"
+                },
+                "overrides": [
+                  {
+                    "matcher": { "id": "byName", "options": "last_request" },
+                    "properties": [{ "id": "unit", "value": "dateTimeFromNow" }]
+                  },
+                  {
+                    "matcher": { "id": "byName", "options": "errors" },
+                    "properties": [
+                      { "id": "custom.cellOptions", "value": { "type": "color-text" } },
+                      { "id": "color", "value": { "mode": "thresholds" } },
+                      {
+                        "id": "thresholds",
+                        "value": {
+                          "mode": "absolute",
+                          "steps": [
+                            { "value": null, "color": "green" },
+                            { "value": 1, "color": "red" }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "layout": {
+      "kind": "GridLayout",
+      "spec": {
+        "items": [
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "element": {
+                "kind": "ElementReference",
+                "name": "requests-per-minute"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "element": {
+                "kind": "ElementReference",
+                "name": "latency"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 8,
+              "width": 12,
+              "height": 8,
+              "element": {
+                "kind": "ElementReference",
+                "name": "tokens-per-minute"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 12,
+              "y": 8,
+              "width": 12,
+              "height": 8,
+              "element": {
+                "kind": "ElementReference",
+                "name": "usage-per-key"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: gateway
+    folder: LLM Gateway
+    type: file
+    # The JSON files are the only source. To keep a change made in the UI,
+    # export the dashboard JSON and copy it into the file.
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards

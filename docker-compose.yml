@@ -15,5 +15,22 @@ services:
       timeout: 3s
       retries: 15
 
+  grafana:
+    image: grafana/grafana:13.3.1
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Grafana uses this only on the first start, when it creates the admin user.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      # The data source file reads this variable.
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?set GRAFANA_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - grafanadata:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+
 volumes:
   pgdata:
+  grafanadata:
